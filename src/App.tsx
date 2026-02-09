@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import type { AppState, AzureConfig, ContextFields, Segment } from './types';
 import { useTranscription } from './hooks/useTranscription';
 import { useTranslation } from './hooks/useTranslation';
@@ -7,6 +7,7 @@ import { buildContextString } from './utils/contextBuilder';
 import { FileUploader } from './components/FileUploader';
 import { ContextForm } from './components/ContextForm';
 import { TranscriptionProgress } from './components/TranscriptionProgress';
+import { TopProgressBar } from './components/TopProgressBar';
 import { SubtitleEditor } from './components/SubtitleEditor';
 import { ExportButton } from './components/ExportButton';
 import { TranslationControls, LANGUAGES } from './components/TranslationControls';
@@ -32,7 +33,7 @@ function App() {
   const [targetLanguage, setTargetLanguage] = useState(LANGUAGES[0]);
   const [contextFields, setContextFields] = useState<ContextFields>({ type: '', speakers: '', topic: '', keyTerms: '', notes: '' });
   const [translatingRows, setTranslatingRows] = useState<Set<number>>(new Set());
-  const { transcribe, cancel, clearError, isLoading, error, progress } = useTranscription();
+  const { transcribe, cancel, clearError, isLoading, error, progress, partialSegments } = useTranscription();
   const {
     translate,
     cancelTranslation,
@@ -48,6 +49,7 @@ function App() {
   const handleTranscribe = useCallback(async () => {
     if (!file || !configValid) return;
     setAppState('transcribing');
+    setSegments([]); // Clear previous segments
 
     const context = buildContextString(contextFields);
     const result = await transcribe(file, azureConfig, context || undefined);
@@ -58,6 +60,13 @@ function App() {
       setAppState('error');
     }
   }, [file, transcribe, isLoading, contextFields]);
+
+  // Sync partial segments to main segments state during transcription
+  useEffect(() => {
+    if (appState === 'transcribing' && partialSegments.length > 0) {
+      setSegments(partialSegments);
+    }
+  }, [partialSegments, appState]);
 
   const handleCancel = useCallback(() => {
     cancel();
@@ -80,10 +89,35 @@ function App() {
     async (targetLanguage: string) => {
       clearTranslationError();
       const context = buildContextString(contextFields);
-      const translated = await translate(segments, targetLanguage, azureConfig, context);
+
+      // Find segments that need translation (don't have translatedText)
+      const segmentsToTranslate: Segment[] = [];
+      const indexMap: number[] = []; // Maps translated result index to original segment index
+
+      segments.forEach((seg, index) => {
+        if (!seg.translatedText) {
+          segmentsToTranslate.push(seg);
+          indexMap.push(index);
+        }
+      });
+
+      // If no segments need translation, we're done
+      if (segmentsToTranslate.length === 0) {
+        return;
+      }
+
+      const translated = await translate(segmentsToTranslate, targetLanguage, azureConfig, context);
       if (translated) {
         setSegments((prev) =>
-          prev.map((seg, i) => ({ ...seg, translatedText: translated[i] }))
+          prev.map((seg, i) => {
+            // Check if this segment was translated in this batch
+            const translatedIndex = indexMap.indexOf(i);
+            if (translatedIndex !== -1) {
+              return { ...seg, translatedText: translated[translatedIndex] };
+            }
+            // Keep existing translation
+            return seg;
+          })
         );
       }
     },
@@ -177,11 +211,61 @@ function App() {
       )}
 
       {appState === 'transcribing' && file && (
-        <TranscriptionProgress
-          fileName={file.name}
-          onCancel={handleCancel}
-          progress={progress}
-        />
+        <>
+          {segments.length === 0 ? (
+            // Show centered progress when no content yet
+            <TranscriptionProgress
+              fileName={file.name}
+              onCancel={handleCancel}
+              progress={progress}
+            />
+          ) : (
+            // Show compact top bar once we have content
+            <div className="space-y-4">
+              <TopProgressBar
+                fileName={file.name}
+                onCancel={handleCancel}
+                progress={progress}
+              />
+              <div className="space-y-4">
+                {azureConfig.gptDeploymentName.trim() && (
+                  <TranslationControls
+                    onTranslate={handleTranslate}
+                    onCancel={cancelTranslation}
+                    isTranslating={isTranslating}
+                    translationError={translationError}
+                    disabled={segments.length === 0}
+                    targetLanguage={targetLanguage}
+                    onTargetLanguageChange={setTargetLanguage}
+                  />
+                )}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <p className="text-sm text-gray-400">
+                      Preview ({segments.length} segment{segments.length !== 1 ? 's' : ''} so far)
+                    </p>
+                  </div>
+                  <SubtitleEditor
+                    segments={segments}
+                    onSegmentChange={handleSegmentChange}
+                    onTranslatedSegmentChange={handleTranslatedSegmentChange}
+                    onTranslateSingle={handleTranslateSingle}
+                    translatingRows={translatingRows}
+                  />
+                </div>
+              </div>
+              <div className="sticky bottom-0 z-10 -mx-4 border-t border-gray-800 bg-gray-950/90 px-4 py-3 backdrop-blur">
+                <div className="flex items-center justify-end">
+                  <ExportButton
+                    segments={segments}
+                    fileName={file.name}
+                    disabled={segments.length === 0}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {appState === 'editing' && (

@@ -21,11 +21,29 @@ export async function transcribeChunks(
       phase: 'transcribing',
       currentChunk: i + 1,
       totalChunks: chunks.length,
+      partialSegments: [...allSegments],
+      uploadProgress: 0,
     });
 
     const chunk = chunks[i];
     const chunkFile = new File([chunk.blob], 'chunk.wav', { type: 'audio/wav' });
-    const response = await transcribeAudio(chunkFile, config, signal, prompt);
+
+    // Track upload progress for this chunk
+    const response = await transcribeAudio(
+      chunkFile,
+      config,
+      signal,
+      prompt,
+      (uploadPercent) => {
+        onProgress({
+          phase: 'transcribing',
+          currentChunk: i + 1,
+          totalChunks: chunks.length,
+          partialSegments: [...allSegments],
+          uploadProgress: uploadPercent,
+        });
+      }
+    );
 
     for (const seg of response.segments || []) {
       allSegments.push({
@@ -35,6 +53,15 @@ export async function transcribeChunks(
         text: seg.text,
       });
     }
+
+    // Send updated segments after processing each chunk
+    onProgress({
+      phase: 'transcribing',
+      currentChunk: i + 1,
+      totalChunks: chunks.length,
+      partialSegments: [...allSegments],
+      uploadProgress: 100,
+    });
   }
 
   return allSegments;

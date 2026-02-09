@@ -40,6 +40,8 @@ export interface TranscriptionProgress {
   phase: 'preparing' | 'transcribing';
   currentChunk: number;
   totalChunks: number;
+  partialSegments?: Segment[];
+  uploadProgress?: number; // 0-100 percentage for current chunk upload
 }
 
 export interface ContextFields {

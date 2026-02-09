@@ -9,6 +9,7 @@ export function useTranscription() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<TranscriptionProgress | null>(null);
+  const [partialSegments, setPartialSegments] = useState<Segment[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const transcribe = useCallback(
@@ -16,6 +17,7 @@ export function useTranscription() {
       setIsLoading(true);
       setError(null);
       setProgress(null);
+      setPartialSegments([]);
       abortControllerRef.current = new AbortController();
       const signal = abortControllerRef.current.signal;
 
@@ -42,7 +44,12 @@ export function useTranscription() {
         const segments = await transcribeChunks(
           chunks,
           config,
-          (p) => setProgress(p),
+          (p) => {
+            setProgress(p);
+            if (p.partialSegments) {
+              setPartialSegments(p.partialSegments);
+            }
+          },
           signal,
           prompt
         );
@@ -59,6 +66,7 @@ export function useTranscription() {
       } finally {
         setIsLoading(false);
         setProgress(null);
+        setPartialSegments([]);
         abortControllerRef.current = null;
       }
     },
@@ -73,5 +81,5 @@ export function useTranscription() {
     setError(null);
   }, []);
 
-  return { transcribe, cancel, clearError, isLoading, error, progress };
+  return { transcribe, cancel, clearError, isLoading, error, progress, partialSegments };
 }
