@@ -1,7 +1,6 @@
-import { useState } from 'react';
 import { Languages, Loader2, X, AlertCircle } from 'lucide-react';
 
-const LANGUAGES = [
+export const LANGUAGES = [
   'English',
   'Turkish',
   'Spanish',
@@ -24,6 +23,8 @@ interface TranslationControlsProps {
   isTranslating: boolean;
   translationError: string | null;
   disabled: boolean;
+  targetLanguage: string;
+  onTargetLanguageChange: (lang: string) => void;
 }
 
 export function TranslationControls({
@@ -32,8 +33,9 @@ export function TranslationControls({
   isTranslating,
   translationError,
   disabled,
+  targetLanguage,
+  onTargetLanguageChange,
 }: TranslationControlsProps) {
-  const [targetLanguage, setTargetLanguage] = useState(LANGUAGES[0]);
 
   return (
     <div className="space-y-2">
@@ -41,7 +43,7 @@ export function TranslationControls({
         <Languages size={16} className="flex-shrink-0 text-gray-400" />
         <select
           value={targetLanguage}
-          onChange={(e) => setTargetLanguage(e.target.value)}
+          onChange={(e) => onTargetLanguageChange(e.target.value)}
           disabled={isTranslating}
           className="rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-gray-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
         >

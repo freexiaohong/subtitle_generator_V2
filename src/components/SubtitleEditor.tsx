@@ -5,9 +5,11 @@ interface SubtitleEditorProps {
   segments: Segment[];
   onSegmentChange: (index: number, newText: string) => void;
   onTranslatedSegmentChange?: (index: number, newText: string) => void;
+  onTranslateSingle?: (index: number) => void;
+  translatingRows?: Set<number>;
 }
 
-export function SubtitleEditor({ segments, onSegmentChange, onTranslatedSegmentChange }: SubtitleEditorProps) {
+export function SubtitleEditor({ segments, onSegmentChange, onTranslatedSegmentChange, onTranslateSingle, translatingRows }: SubtitleEditorProps) {
   const hasTranslation = segments.some((s) => s.translatedText !== undefined);
 
   if (segments.length === 0) {
@@ -42,6 +44,8 @@ export function SubtitleEditor({ segments, onSegmentChange, onTranslatedSegmentC
             segment={segment}
             onChange={onSegmentChange}
             onTranslatedChange={onTranslatedSegmentChange}
+            onTranslateSingle={onTranslateSingle}
+            isRowTranslating={translatingRows?.has(index)}
           />
         ))}
       </div>

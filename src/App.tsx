@@ -2,11 +2,12 @@ import { useState, useCallback } from 'react';
 import type { AppState, AzureConfig, Segment } from './types';
 import { useTranscription } from './hooks/useTranscription';
 import { useTranslation } from './hooks/useTranslation';
+import { translateSingleText } from './services/gptApi';
 import { FileUploader } from './components/FileUploader';
 import { TranscriptionProgress } from './components/TranscriptionProgress';
 import { SubtitleEditor } from './components/SubtitleEditor';
 import { ExportButton } from './components/ExportButton';
-import { TranslationControls } from './components/TranslationControls';
+import { TranslationControls, LANGUAGES } from './components/TranslationControls';
 import { RotateCcw, AlertCircle } from 'lucide-react';
 
 const azureConfig: AzureConfig = {
@@ -26,6 +27,8 @@ function App() {
   const [appState, setAppState] = useState<AppState>('setup');
   const [file, setFile] = useState<File | null>(null);
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [targetLanguage, setTargetLanguage] = useState(LANGUAGES[0]);
+  const [translatingRows, setTranslatingRows] = useState<Set<number>>(new Set());
   const { transcribe, cancel, clearError, isLoading, error, progress } = useTranscription();
   const {
     translate,
@@ -82,6 +85,31 @@ function App() {
     [segments, translate, clearTranslationError]
   );
 
+  const handleTranslateSingle = useCallback(
+    async (index: number) => {
+      setTranslatingRows((prev) => new Set(prev).add(index));
+      try {
+        const translated = await translateSingleText(
+          segments[index].text,
+          targetLanguage,
+          azureConfig
+        );
+        setSegments((prev) =>
+          prev.map((seg, i) => (i === index ? { ...seg, translatedText: translated } : seg))
+        );
+      } catch {
+        // Silently fail for single row — user can retry
+      } finally {
+        setTranslatingRows((prev) => {
+          const next = new Set(prev);
+          next.delete(index);
+          return next;
+        });
+      }
+    },
+    [segments, targetLanguage]
+  );
+
   const handleStartOver = useCallback(() => {
     setFile(null);
     setSegments([]);
@@ -91,7 +119,7 @@ function App() {
   }, [clearError, clearTranslationError]);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
+    <div className="mx-auto max-w-4xl px-4 py-8">
       <header className="mb-8">
         <h1 className="text-2xl font-bold text-gray-100">Subtitle Generator</h1>
         <p className="mt-1 text-sm text-gray-400">
@@ -156,12 +184,16 @@ function App() {
               isTranslating={isTranslating}
               translationError={translationError}
               disabled={segments.length === 0}
+              targetLanguage={targetLanguage}
+              onTargetLanguageChange={setTargetLanguage}
             />
           )}
           <SubtitleEditor
             segments={segments}
             onSegmentChange={handleSegmentChange}
             onTranslatedSegmentChange={handleTranslatedSegmentChange}
+            onTranslateSingle={handleTranslateSingle}
+            translatingRows={translatingRows}
           />
           <div className="flex items-center justify-between border-t border-gray-800 pt-4">
             <button

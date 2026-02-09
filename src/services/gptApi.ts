@@ -62,6 +62,15 @@ async function translateBatch(
   return result;
 }
 
+export async function translateSingleText(
+  text: string,
+  targetLanguage: string,
+  config: AzureConfig
+): Promise<string> {
+  const results = await translateBatch([text], targetLanguage, config);
+  return results[0];
+}
+
 export async function translateSegments(
   segments: Segment[],
   targetLanguage: string,
