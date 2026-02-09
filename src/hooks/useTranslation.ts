@@ -11,7 +11,8 @@ export function useTranslation() {
     async (
       segments: Segment[],
       targetLanguage: string,
-      config: AzureConfig
+      config: AzureConfig,
+      context?: string
     ): Promise<string[] | null> => {
       setIsTranslating(true);
       setTranslationError(null);
@@ -22,7 +23,8 @@ export function useTranslation() {
           segments,
           targetLanguage,
           config,
-          abortControllerRef.current.signal
+          abortControllerRef.current.signal,
+          context
         );
         return translated;
       } catch (err: unknown) {

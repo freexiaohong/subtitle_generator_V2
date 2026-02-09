@@ -60,7 +60,7 @@ export const SubtitleRow = memo(function SubtitleRow({
               autoResize(textareaRef.current);
             }}
             rows={1}
-            className="min-h-[2.5rem] w-1/2 resize-none rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="min-h-[2.5rem] w-1/2 resize-none rounded border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-300 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <textarea
             ref={translatedTextareaRef}

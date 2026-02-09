@@ -7,13 +7,18 @@ async function translateBatch(
   texts: string[],
   targetLanguage: string,
   config: AzureConfig,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  context?: string
 ): Promise<string[]> {
   const endpoint = config.endpoint.replace(/\/+$/, '');
   const url = `${endpoint}/openai/deployments/${encodeURIComponent(config.gptDeploymentName)}/chat/completions?api-version=${API_VERSION}`;
 
   // Use numbered format so the model can track items precisely
   const numbered = texts.map((t, i) => `[${i}] ${t}`).join('\n');
+
+  const contextNote = context?.trim()
+    ? ` Context about the content: "${context.trim()}". Use this context to make translations more accurate.`
+    : '';
 
   const response = await fetch(url, {
     method: 'POST',
@@ -25,7 +30,7 @@ async function translateBatch(
       messages: [
         {
           role: 'system',
-          content: `You are a subtitle translator. Translate each numbered subtitle line to ${targetLanguage}. Return ONLY a JSON array of exactly ${texts.length} translated strings (index 0 to ${texts.length - 1}), in the same order. No numbering in the output, no extra text, no markdown fences. Just a JSON array of strings.`,
+          content: `You are a subtitle translator. Translate each numbered subtitle line to ${targetLanguage}.${contextNote} Return ONLY a JSON array of exactly ${texts.length} translated strings (index 0 to ${texts.length - 1}), in the same order. No numbering in the output, no extra text, no markdown fences. Just a JSON array of strings.`,
         },
         {
           role: 'user',
@@ -65,9 +70,10 @@ async function translateBatch(
 export async function translateSingleText(
   text: string,
   targetLanguage: string,
-  config: AzureConfig
+  config: AzureConfig,
+  context?: string
 ): Promise<string> {
-  const results = await translateBatch([text], targetLanguage, config);
+  const results = await translateBatch([text], targetLanguage, config, undefined, context);
   return results[0];
 }
 
@@ -75,7 +81,8 @@ export async function translateSegments(
   segments: Segment[],
   targetLanguage: string,
   config: AzureConfig,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  context?: string
 ): Promise<string[]> {
   const allTranslated: string[] = [];
 
@@ -86,7 +93,7 @@ export async function translateSegments(
 
     const batch = segments.slice(i, i + BATCH_SIZE);
     const texts = batch.map((s) => s.text);
-    const translated = await translateBatch(texts, targetLanguage, config, signal);
+    const translated = await translateBatch(texts, targetLanguage, config, signal, context);
     allTranslated.push(...translated);
   }
 

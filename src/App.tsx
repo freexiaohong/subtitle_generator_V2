@@ -1,9 +1,11 @@
 import { useState, useCallback } from 'react';
-import type { AppState, AzureConfig, Segment } from './types';
+import type { AppState, AzureConfig, ContextFields, Segment } from './types';
 import { useTranscription } from './hooks/useTranscription';
 import { useTranslation } from './hooks/useTranslation';
 import { translateSingleText } from './services/gptApi';
+import { buildContextString } from './utils/contextBuilder';
 import { FileUploader } from './components/FileUploader';
+import { ContextForm } from './components/ContextForm';
 import { TranscriptionProgress } from './components/TranscriptionProgress';
 import { SubtitleEditor } from './components/SubtitleEditor';
 import { ExportButton } from './components/ExportButton';
@@ -28,6 +30,7 @@ function App() {
   const [file, setFile] = useState<File | null>(null);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [targetLanguage, setTargetLanguage] = useState(LANGUAGES[0]);
+  const [contextFields, setContextFields] = useState<ContextFields>({ type: '', speakers: '', topic: '', keyTerms: '', notes: '' });
   const [translatingRows, setTranslatingRows] = useState<Set<number>>(new Set());
   const { transcribe, cancel, clearError, isLoading, error, progress } = useTranscription();
   const {
@@ -46,14 +49,15 @@ function App() {
     if (!file || !configValid) return;
     setAppState('transcribing');
 
-    const result = await transcribe(file, azureConfig);
+    const context = buildContextString(contextFields);
+    const result = await transcribe(file, azureConfig, context || undefined);
     if (result) {
       setSegments(result);
       setAppState('editing');
     } else if (!isLoading) {
       setAppState('error');
     }
-  }, [file, transcribe, isLoading]);
+  }, [file, transcribe, isLoading, contextFields]);
 
   const handleCancel = useCallback(() => {
     cancel();
@@ -75,24 +79,27 @@ function App() {
   const handleTranslate = useCallback(
     async (targetLanguage: string) => {
       clearTranslationError();
-      const translated = await translate(segments, targetLanguage, azureConfig);
+      const context = buildContextString(contextFields);
+      const translated = await translate(segments, targetLanguage, azureConfig, context);
       if (translated) {
         setSegments((prev) =>
           prev.map((seg, i) => ({ ...seg, translatedText: translated[i] }))
         );
       }
     },
-    [segments, translate, clearTranslationError]
+    [segments, translate, clearTranslationError, contextFields]
   );
 
   const handleTranslateSingle = useCallback(
     async (index: number) => {
       setTranslatingRows((prev) => new Set(prev).add(index));
       try {
+        const context = buildContextString(contextFields);
         const translated = await translateSingleText(
           segments[index].text,
           targetLanguage,
-          azureConfig
+          azureConfig,
+          context
         );
         setSegments((prev) =>
           prev.map((seg, i) => (i === index ? { ...seg, translatedText: translated } : seg))
@@ -107,7 +114,7 @@ function App() {
         });
       }
     },
-    [segments, targetLanguage]
+    [segments, targetLanguage, contextFields]
   );
 
   const handleStartOver = useCallback(() => {
@@ -144,6 +151,8 @@ function App() {
             onFileSelected={handleFileSelected}
             disabled={!configValid}
           />
+
+          <ContextForm value={contextFields} onChange={setContextFields} />
 
           {file && (
             <div className="rounded-lg border border-gray-800 bg-gray-900/50 p-4">
@@ -195,19 +204,21 @@ function App() {
             onTranslateSingle={handleTranslateSingle}
             translatingRows={translatingRows}
           />
-          <div className="flex items-center justify-between border-t border-gray-800 pt-4">
-            <button
-              onClick={handleStartOver}
-              className="flex items-center gap-2 rounded-lg border border-gray-700 px-4 py-2.5 text-sm text-gray-300 transition-colors hover:border-gray-500 hover:text-gray-100"
-            >
-              <RotateCcw size={16} />
-              Start Over
-            </button>
-            <ExportButton
-              segments={segments}
-              fileName={file?.name ?? 'subtitle'}
-              disabled={segments.length === 0}
-            />
+          <div className="sticky bottom-0 z-10 -mx-4 border-t border-gray-800 bg-gray-950/90 px-4 py-3 backdrop-blur">
+            <div className="flex items-center justify-between">
+              <button
+                onClick={handleStartOver}
+                className="flex items-center gap-2 rounded-lg border border-gray-700 px-4 py-2.5 text-sm text-gray-300 transition-colors hover:border-gray-500 hover:text-gray-100"
+              >
+                <RotateCcw size={16} />
+                Start Over
+              </button>
+              <ExportButton
+                segments={segments}
+                fileName={file?.name ?? 'subtitle'}
+                disabled={segments.length === 0}
+              />
+            </div>
           </div>
         </div>
       )}

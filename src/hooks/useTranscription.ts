@@ -12,7 +12,7 @@ export function useTranscription() {
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const transcribe = useCallback(
-    async (file: File, config: AzureConfig): Promise<Segment[] | null> => {
+    async (file: File, config: AzureConfig, prompt?: string): Promise<Segment[] | null> => {
       setIsLoading(true);
       setError(null);
       setProgress(null);
@@ -22,7 +22,7 @@ export function useTranscription() {
       try {
         if (file.size <= DIRECT_UPLOAD_LIMIT) {
           // Small file: send directly
-          const response = await transcribeAudio(file, config, signal);
+          const response = await transcribeAudio(file, config, signal, prompt);
           return (response.segments || []).map((seg, idx) => ({
             id: idx + 1,
             start: seg.start,
@@ -43,7 +43,8 @@ export function useTranscription() {
           chunks,
           config,
           (p) => setProgress(p),
-          signal
+          signal,
+          prompt
         );
 
         return segments;

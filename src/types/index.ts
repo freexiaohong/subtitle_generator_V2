@@ -41,3 +41,11 @@ export interface TranscriptionProgress {
   currentChunk: number;
   totalChunks: number;
 }
+
+export interface ContextFields {
+  type: string;
+  speakers: string;
+  topic: string;
+  keyTerms: string;
+  notes: string;
+}
