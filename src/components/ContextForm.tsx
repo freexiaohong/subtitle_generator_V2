@@ -24,7 +24,7 @@ export function ContextForm({ value, onChange }: ContextFormProps) {
   };
 
   return (
-    <div className="space-y-3 rounded-lg border border-gray-800 bg-gray-900/50 p-4">
+    <div className="space-y-3">
       <p className="text-sm font-medium text-gray-300">
         Context <span className="font-normal text-gray-500">(optional)</span>
       </p>

@@ -51,3 +51,32 @@ export interface ContextFields {
   keyTerms: string;
   notes: string;
 }
+
+export type TranscriptionStatus = 'transcribing' | 'paused' | 'completed' | 'stopped' | 'error';
+
+export type ChunkStatus = 'not-started' | 'transcribing' | 'completed' | 'failed';
+
+export interface ChunkData {
+  index: number;
+  startTime: number;
+  duration: number;
+  status: ChunkStatus;
+  segments: Segment[];
+  errorMessage?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  fileName: string;
+  createdAt: number;
+  contextFields: ContextFields;
+  segments: Segment[];
+  targetLanguage: string | null;
+  hasTranslation: boolean;
+  segmentCount: number;
+  status: TranscriptionStatus;
+  errorMessage?: string;
+  // Chunk-based transcription data
+  chunks?: ChunkData[];
+  totalDuration?: number;
+}

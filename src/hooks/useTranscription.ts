@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback } from 'react';
 import { transcribeAudio } from '../services/whisperApi';
-import { transcribeChunks } from '../services/chunkedTranscription';
+import { transcribeChunks, transcribeSingleChunk } from '../services/chunkedTranscription';
 import { chunkAudioFile } from '../utils/audioChunker';
+import type { AudioChunk } from '../utils/audioChunker';
 import { DIRECT_UPLOAD_LIMIT } from '../utils/fileValidation';
 import type { AzureConfig, Segment, TranscriptionProgress } from '../types';
 
@@ -10,6 +11,8 @@ export function useTranscription() {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<TranscriptionProgress | null>(null);
   const [partialSegments, setPartialSegments] = useState<Segment[]>([]);
+  const [chunks, setChunks] = useState<AudioChunk[]>([]);
+  const [totalDuration, setTotalDuration] = useState<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const transcribe = useCallback(
@@ -62,7 +65,7 @@ export function useTranscription() {
         const message =
           err instanceof Error ? err.message : 'An unexpected error occurred';
         setError(message);
-        return null;
+        throw err; // Re-throw to let TranscriptionContext handle it properly
       } finally {
         setIsLoading(false);
         setProgress(null);
@@ -81,5 +84,103 @@ export function useTranscription() {
     setError(null);
   }, []);
 
-  return { transcribe, cancel, clearError, isLoading, error, progress, partialSegments };
+  /**
+   * Prepare audio file for chunked transcription without auto-transcribing
+   * Returns chunks that can be transcribed individually
+   */
+  const prepareChunks = useCallback(
+    async (file: File): Promise<{ chunks: AudioChunk[]; totalDuration: number }> => {
+      setIsLoading(true);
+      setError(null);
+      setChunks([]);
+      setTotalDuration(0);
+
+      try {
+        const result = await chunkAudioFile(file);
+        setChunks(result.chunks);
+        setTotalDuration(result.totalDuration);
+        return result;
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Failed to prepare audio chunks';
+        setError(message);
+        throw err;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    []
+  );
+
+  /**
+   * Transcribe a single chunk by index
+   */
+  const transcribeChunk = useCallback(
+    async (
+      chunkIndex: number,
+      audioChunks: AudioChunk[],
+      config: AzureConfig,
+      prompt?: string
+    ): Promise<Segment[]> => {
+      if (chunkIndex < 0 || chunkIndex >= audioChunks.length) {
+        throw new Error('Invalid chunk index');
+      }
+
+      setIsLoading(true);
+      setError(null);
+      abortControllerRef.current = new AbortController();
+      const signal = abortControllerRef.current.signal;
+
+      try {
+        setProgress({
+          phase: 'transcribing',
+          currentChunk: chunkIndex + 1,
+          totalChunks: audioChunks.length,
+          uploadProgress: 0,
+        });
+
+        const segments = await transcribeSingleChunk(
+          audioChunks[chunkIndex],
+          config,
+          signal,
+          prompt,
+          (uploadPercent) => {
+            setProgress({
+              phase: 'transcribing',
+              currentChunk: chunkIndex + 1,
+              totalChunks: audioChunks.length,
+              uploadProgress: uploadPercent,
+            });
+          }
+        );
+
+        return segments;
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw err;
+        }
+        const message = err instanceof Error ? err.message : 'An unexpected error occurred';
+        setError(message);
+        throw err;
+      } finally {
+        setIsLoading(false);
+        setProgress(null);
+        abortControllerRef.current = null;
+      }
+    },
+    []
+  );
+
+  return {
+    transcribe,
+    cancel,
+    clearError,
+    isLoading,
+    error,
+    progress,
+    partialSegments,
+    prepareChunks,
+    transcribeChunk,
+    chunks,
+    totalDuration,
+  };
 }
